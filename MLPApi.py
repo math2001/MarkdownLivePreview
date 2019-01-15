@@ -32,13 +32,25 @@ def create_preview(window, file_name):
 
     return preview
 
-def markdown2html(md, basepath, color_scheme):
+def markdown2html(md, basepath, color_scheme, preview):
 
     # removes/format the YAML/TOML header.
     md = manage_header(md, get_settings().get('header_action'))
 
     html = '<style>\n{}\n</style>\n'.format(get_style(color_scheme))
 
+    # calculate the width to enable full width divs, since minihtml does not accept '100%' as a value
+    # for the 'width' property.
+    vw = int(preview.viewport_extent()[0]);
+    offset = 35;
+    width = str(vw - offset);
+    html += '''
+        <style>
+            div.codehilite {
+                width: ''' + width + "px" + ''';
+            }
+        </style>
+    '''
 
     # the option no-code-highlighting does not exists in the official version of markdown2 for now
     # I personaly edited the file (markdown2.py:1743)
@@ -73,7 +85,7 @@ def markdown2html(md, basepath, color_scheme):
 
 def show_html(md_view, preview):
     global windows_phantom_set
-    html = markdown2html(get_view_content(md_view), os.path.dirname(md_view.file_name()), md_view.settings().get('color_scheme'))
+    html = markdown2html(get_view_content(md_view), os.path.dirname(md_view.file_name()), md_view.settings().get('color_scheme'), preview)
 
     phantom_set = windows_phantom_set.setdefault(preview.window().id(),
                                              sublime.PhantomSet(preview, 'markdown_live_preview'))
