@@ -16,10 +16,11 @@ import bs4
 from functools import partial
 
 from .lib.markdown2 import Markdown
+from .lib.tables import render_tables
 
 __all__ = ("markdown2html",)
 
-markdowner = Markdown(extras=["fenced-code-blocks", "cuddled-lists"])
+markdowner = Markdown(extras=["fenced-code-blocks", "cuddled-lists", "tables"])
 
 # FIXME: how do I choose how many workers I want? Does thread pool reuse threads or
 #        does it stupidly throw them out? (we could implement something of our own)
@@ -65,7 +66,7 @@ def markdown2html(markdown, basepath, re_render, resources, viewport_width):
     ):
         comment_element.extract()
 
-    # FIXME: how do tables look? should we use ascii tables?
+    render_tables(soup, viewport_width, resources.get("inline_blocks", True))
 
     # pre aren't handled by ST3. The require manual adjustment
     for pre_element in soup.find_all("pre"):

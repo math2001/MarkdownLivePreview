@@ -43,3 +43,30 @@ pre code {
 i.space {
     color: var(--very-light-bg);
 }
+
+.md-table {
+    margin: 10px 0;
+    font-size: 14px;
+}
+
+.md-row {
+    padding: 7px 0;
+    white-space: nowrap;
+    border-bottom: 1px solid color(var(--background) blend(var(--foreground) 78%));
+}
+
+.md-header {
+    font-weight: bold;
+    background-color: color(var(--background) blend(var(--foreground) 89%));
+}
+
+.md-cell {
+    display: inline-block;
+    padding: 0 7px;
+    white-space: normal;
+}
+
+.md-field {
+    padding: 2px 7px;
+    white-space: normal;
+}
