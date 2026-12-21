@@ -31,6 +31,7 @@ def plugin_loaded():
         get_resource("loading.base64")
     )
     resources["stylesheet"] = get_resource("stylesheet.css")
+    resources["inline_blocks"] = int(sublime.version()) >= 4085
     # FIXME: how could we make this setting update without restarting sublime text
     #        and not loading it every update as well
     DELAY = get_settings().get(SETTING_DELAY_BETWEEN_UPDATES)
@@ -111,9 +112,9 @@ class MarkdownLivePreviewListener(sublime_plugin.EventListener):
         # markdown_view.id(): phantom set
     }
 
-    # we schedule an update for every key stroke, with a delay of DELAY
-    # then, we update only if now() - last_update > DELAY
-    last_update = 0
+    def __init__(self):
+        self.table_widths = {}
+        self.last_update = {}
 
     # FIXME: maybe we shouldn't restore the file in the original window...
 
@@ -156,6 +157,8 @@ class MarkdownLivePreviewListener(sublime_plugin.EventListener):
             markdown_view.id() == self.markdown_view.id()
         ), "pre_close view.id() != close view.id()"
 
+        self.table_widths.pop(markdown_view.id(), None)
+        self.last_update.pop(markdown_view.id(), None)
         del self.phantom_sets[markdown_view.id()]
 
         self.preview_window.run_command("close_window")
@@ -193,27 +196,44 @@ class MarkdownLivePreviewListener(sublime_plugin.EventListener):
         if not infos:
             return
 
-        # we schedule an update, which won't run if an
         sublime.set_timeout(partial(self._update_preview, markdown_view), DELAY)
+
+    def _check_table_width(self, markdown_view):
+        # Sublime has no pane resize event. Only watch previews containing tables.
+        key = markdown_view.id()
+        if key not in self.phantom_sets:
+            return
+        if self.table_widths.get(key) is None:
+            self.table_widths.pop(key, None)
+            return
+        preview = self.phantom_sets[key].view
+        if not preview.is_valid() or not markdown_view.is_valid():
+            self.table_widths.pop(key, None)
+            return
+        width = int(preview.viewport_extent()[0])
+        if width > 0 and width != self.table_widths[key]:
+            self._update_preview(markdown_view)
+        sublime.set_timeout(partial(self._check_table_width, markdown_view), 500)
 
     def _update_preview(self, markdown_view):
         # if the buffer id is 0, that means that the markdown_view has been closed
         # This check is needed since a this function is used as a callback for when images
         # are loaded from the internet (ie. it could finish loading *after* the user
         # closes the markdown_view)
-        if time.time() - self.last_update < DELAY / 1000:
+        key = markdown_view.id()
+        if time.time() - self.last_update.get(key, 0) < DELAY / 1000:
             return
 
-        if markdown_view.buffer_id() == 0:
+        if markdown_view.buffer_id() == 0 or key not in self.phantom_sets:
             return
 
-        self.last_update = time.time()
+        self.last_update[key] = time.time()
 
         total_region = sublime.Region(0, markdown_view.size())
         markdown = markdown_view.substr(total_region)
 
-        preview_view = markdown_view.window().active_view_in_group(1)
-        viewport_width = preview_view.viewport_extent()[0]
+        preview_view = self.phantom_sets[key].view
+        viewport_width = int(preview_view.viewport_extent()[0])
 
         basepath = os.path.dirname(markdown_view.file_name())
         html = markdown2html(
@@ -224,7 +244,17 @@ class MarkdownLivePreviewListener(sublime_plugin.EventListener):
             viewport_width,
         )
 
-        self.phantom_sets[markdown_view.id()].update(
+        if resources["inline_blocks"] and 'class="md-table"' in html:
+            if key not in self.table_widths:
+                sublime.set_timeout(
+                    partial(self._check_table_width, markdown_view), 500
+                )
+            self.table_widths[key] = viewport_width
+        elif key in self.table_widths:
+            # Let the pending callback stop unless a table is added again first.
+            self.table_widths[key] = None
+
+        self.phantom_sets[key].update(
             [
                 sublime.Phantom(
                     sublime.Region(0),
